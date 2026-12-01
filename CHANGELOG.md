@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2 — 2026-12-01
+
+- Run the bundled distance-3 example with `python -m xcheck demo` from any directory.
+- Compare two decoder runs with `python -m xcheck regression`. Each new single-fault miss and recovery is reported. A downstream CI example and a trial feedback form are included.
+
 ## 0.4.1 — 2026-11-20
 
 - When `--timeout` stops pair enumeration after counterexamples were found, the text output reports `pair_failures: partial (N failing pairs found before the timeout; ...)` instead of "not enumerated", and the JSON adds `pair_failures_found_before_timeout`.

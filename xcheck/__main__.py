@@ -37,6 +37,8 @@ _CHECKS = (
 
 _USAGE = (
     "usage: python -m xcheck known\n"
+    "       python -m xcheck demo\n"
+    "       python -m xcheck regression --help\n"
     "       python -m xcheck cirq-classical-control [--oracle] <json-or-builtin:8525>\n"
     "       python -m xcheck <stim-cirq-roundtrip|qasm3-roundtrip> <input>\n"
     "       python -m xcheck distance --circuit <stim file> "
@@ -55,6 +57,14 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] in (["--help"], ["-h"]):
         _usage(sys.stdout)
         return 0
+    if args == ["demo"]:
+        from xcheck.demo import main as demo_main
+
+        return demo_main()
+    if args and args[0] == "regression":
+        from xcheck.regression import main as regression_main
+
+        return regression_main(args[1:])
     if args and args[0] == "distance":
         from xcheck.distance import main as distance_main
 

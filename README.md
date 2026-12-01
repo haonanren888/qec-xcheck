@@ -1,64 +1,42 @@
 # qec-xcheck
 
-One distance-3 rotated-memory circuit, two decoders. Ordinary matching misses none of the 286 single faults. Correlated matching misses 6.
+Check whether a decoder upgrade starts missing faults your previous decoder corrected. You can also check circuit conversions between Stim, Cirq and OpenQASM.
+
+## Try the single-fault demo
+
+In a Python 3.12 virtual environment, install the release wheel and run the bundled circuit from any directory:
 
 ```bash
-python -m xcheck distance --circuit examples/rotated_memory_z_d3_r3.stim --decoder pymatching
+python -m pip install "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.4.2/qec_xcheck-0.4.2-py3-none-any.whl"
+python -m xcheck demo
 ```
 
-`single_failures: 0/286`, `status: EXHAUSTIVE_NONE`, exit 0.
+On PyMatching 2.4.0, ordinary matching misses 0 of 286 single DEM faults and correlated matching misses 6 on this distance-3 circuit. The demo prints the first counterexample. Exit 1 means it found a counterexample. Results can change with the decoder version.
+
+## Check an upgrade on your circuit
+
+Install the same qec-xcheck release in both environments and run these commands on the same file:
 
 ```bash
-python -m xcheck distance --circuit examples/rotated_memory_z_d3_r3.stim --decoder pymatching-correlated
+old-env/bin/python -m xcheck regression --circuit memory.stim --decoder pymatching --save-baseline baseline.json
+new-env/bin/python -m xcheck regression --circuit memory.stim --decoder pymatching --baseline baseline.json
 ```
 
-`single_failures: 6/286`, `status: COUNTEREXAMPLE`, exit 1.
+The baseline records **every** missed single DEM instruction. The comparison lists the indices and instructions newly missed or recovered. Exit 1 means at least one previously corrected fault is now missed, even if another fault improved. Exit 0 means no new miss on these singles. Invalid decoder output, an empty experiment or a changed circuit or DEM gives exit 2. These results apply to the specified circuit, decoder and single DEM faults.
 
-Your own circuit:
+**Use in a pull request.** Copy [decoder-upgrade.yml](examples/decoder-upgrade.yml) into your repository at `.github/workflows/decoder-upgrade.yml`. Set `CIRCUIT` to your tracked Stim file under `candidate/`. Commit a `requirements-decoder.txt` in your base branch with your working decoder and Stim versions pinned. In a PR change the decoder pin, keeping Stim fixed for a comparable DEM. The workflow runs the same candidate circuit in two separate environments. For your own decoder, install your package from `base/` and `candidate/` in the respective environments and set `DECODER` to `custom:module:factory`.
+
+**Trying it on your own circuit?** [Share a first run, repeat run or CI result](https://github.com/haonanren888/qec-xcheck/issues/new?template=decoder-trial.md). A short output excerpt and the library versions are enough. Your circuit can stay private.
+
+## More checks
+
+From a checkout, install the extra libraries for conversion checks:
 
 ```bash
-python -m xcheck distance --circuit your.stim --decoder pymatching
+python -m pip install -e ".[stim,cirq,qiskit,distance]"
 ```
 
-Your own decoder. `factory(dem)` returns an object with `decode_batch(dets)`, or the factory itself is that function. `dets` has shape `(shots, detectors)`. The return value must be two-dimensional, with one row per input sample and one column per DEM observable, and every value must be 0 or 1. Anything else — a different rank, a different shape, a value other than 0 or 1, `None`, or an exception — is `DECODER_OUTPUT_INVALID` (exit 2). The text states the expected shape and the actual shape. The check does not truncate, broadcast, or fill missing entries with zeros.
-
-```bash
-python -m xcheck distance --circuit your.stim --decoder custom:module:factory
-```
-
-Verified versions: stim 1.17.dev1793242987, pymatching 2.4.0, numpy 2.2.6, Python 3.12.
-
-```bash
-pip install -e ".[stim,cirq,qiskit,distance]"
-```
-
-The `distance` extra installs `stim>=1.13`, `numpy>=1.21`, and `pymatching>=2.4.0`.
-
-| Exit | Meaning |
-| ---: | --- |
-| 0 | `EXHAUSTIVE_NONE`, or a non-distance check matched |
-| 1 | `COUNTEREXAMPLE`, or a non-distance check did not match |
-| 2 | usage or runtime error, including `DECODER_OUTPUT_INVALID` |
-| 3 | `SAMPLED_NONE` (`not a guarantee`) |
-| 4 | `UNAVAILABLE` or `TIMEOUT` |
-
-# qec-xcheck
-
-QEC toolchains convert the same circuit between Stim, Cirq, and OpenQASM. A conversion can finish without an exception and still change a detector, an observable, a measurement bit, or a classical condition. `qec-xcheck` runs small, cited checks and reports that kind of silent change.
-
-For background, the eighteen public cases and the method, see [docs/TECHNICAL_NOTE.md](docs/TECHNICAL_NOTE.md).
-
-The import package is `xcheck`.
-
-## Install
-
-From a checkout:
-
-```bash
-pip install -e ".[stim,cirq,qiskit,distance]"
-```
-
-The `stim` extra installs Stim, stimcirq, and sinter. The `cirq` and `qiskit` extras install the libraries those checks call. The `distance` extra installs Stim, NumPy, and PyMatching for `python -m xcheck distance` (`stim>=1.13`, `numpy>=1.21`, `pymatching>=2.4.0`). Verified versions: stim 1.17.dev1793242987, pymatching 2.4.0, numpy 2.2.6, Python 3.12. `stimflow` is optional and is used only by the Stim #1132 row. `tesseract_decoder` is optional and is not part of an extra. `pymatching` is also the library used by the watch-only PyMatching #193 row.
+The [technical note](docs/TECHNICAL_NOTE.md) describes the eighteen public cases and their scope.
 
 ## Commands
 

@@ -1,0 +1,37 @@
+name: Check decoder upgrade
+on: [pull_request]
+permissions:
+  contents: read
+
+jobs:
+  single-fault-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CIRCUIT: candidate/circuits/memory.stim
+      DECODER: pymatching
+      XCHECK: "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.4.2/qec_xcheck-0.4.2-py3-none-any.whl"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Record baseline on the candidate circuit
+        run: |
+          python -m venv old-env
+          old-env/bin/python -m pip install "$XCHECK" -r base/requirements-decoder.txt
+          old-env/bin/python -m xcheck regression --circuit "$CIRCUIT" --decoder "$DECODER" --save-baseline baseline.json
+      - name: Check the candidate decoder on the same faults
+        run: |
+          python -m venv new-env
+          new-env/bin/python -m pip install "$XCHECK" -r candidate/requirements-decoder.txt
+          new-env/bin/python -m xcheck regression --circuit "$CIRCUIT" --decoder "$DECODER" --baseline baseline.json
