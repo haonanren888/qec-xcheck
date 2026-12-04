@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qec-xcheck"
-version = "0.4.3"
+version = "0.5.0"
 description = "Checks that QEC circuit conversions do not silently change measurements, detectors, or classical controls, and reports whether enumerated DEM fault weights produced a decoder counterexample."
 readme = "README.md"
 license = {file = "LICENSE"}

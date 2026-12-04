@@ -7,7 +7,7 @@ Check whether a decoder upgrade starts missing faults your previous decoder corr
 In a Python 3.12 virtual environment, install the release wheel and run the bundled circuit from any directory:
 
 ```bash
-python -m pip install "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.4.3/qec_xcheck-0.4.3-py3-none-any.whl"
+python -m pip install "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.5.0/qec_xcheck-0.5.0-py3-none-any.whl"
 python -m xcheck demo
 ```
 
@@ -23,6 +23,8 @@ new-env/bin/python -m xcheck regression --circuit memory.stim --decoder pymatchi
 ```
 
 The baseline records **every** missed single DEM instruction. The comparison lists the indices and instructions newly missed or recovered. Exit 1 means at least one previously corrected fault is now missed, even if another fault improved. Exit 0 means no new miss on these singles. Invalid decoder output, an empty experiment or a changed circuit or DEM gives exit 2. These results apply to the specified circuit, decoder and single DEM faults.
+
+**Compare overall logical error on a small model.** Add `--exact-dem-rate` when saving the baseline and when comparing it. The report lists each newly missed and recovered single fault, then shows both model-weighted logical error rates and their difference in percentage points. The CI exit criteria above still apply. For an existing baseline without a rate, run the baseline decoder again with the option. [Reproduce the five-bit example](docs/low-weight-vs-ler.md#exact-rate-on-a-five-bit-repetition-memory).
 
 **Use in a pull request.** Copy [decoder-upgrade.yml](examples/decoder-upgrade.yml) into your repository at `.github/workflows/decoder-upgrade.yml`. Set `CIRCUIT` to your tracked Stim file under `candidate/`. Commit a `requirements-decoder.txt` in your base branch with your working decoder and Stim versions pinned. In a PR change the decoder pin, keeping Stim fixed for a comparable DEM. The workflow runs the same candidate circuit in two separate environments. For your own decoder, install your package from `base/` and `candidate/` in the respective environments and set `DECODER` to `custom:module:factory`.
 

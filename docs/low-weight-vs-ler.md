@@ -76,3 +76,18 @@ python -m xcheck distance --circuit circuit.stim --decoder pymatching
 On the versions named above, correlated matching printed `single_failures: 15/4419`, `pair_failures: not enumerated`, and `exit: 1`. Ordinary matching printed `single_failures: 0/4419`, `pair_failures: not enumerated`, and `exit: 0`. The Stim search result was 3, so only weight 1 was enumerated. Both commands use the native matcher (`enable_correlations` on or off). The `s=0.2` counts later in this note are the separate reimplementation described above.
 
 Prepared with AI assistance; directed and reviewed by the repository owner.
+
+## Exact rate on a five-bit repetition memory
+
+This example uses a distance-5, one-round repetition circuit. Four data qubits have independent X-error probabilities of 0.25 and the fifth has probability 0.005. These deliberately different probabilities make the decoder tradeoff visible. The baseline matcher gives every mechanism the same weight. The candidate uses the circuit's probabilities. From this repository with the distance dependencies installed, run
+
+```sh
+PYTHONPATH=examples python -m xcheck regression --circuit examples/asymmetric_repetition_d5.stim --decoder custom:equal_weight:make --exact-dem-rate --save-baseline old.json
+python -m xcheck regression --circuit examples/asymmetric_repetition_d5.stim --decoder pymatching --exact-dem-rate --baseline old.json
+```
+
+The second command exits 1 and reports one new miss, mechanism 4, `error(0.005) D3 L0`. The logical error rate falls from 5.18359375% to 0.5%, a change of −4.68359375 percentage points. Directly inserting each of the 32 physical fault patterns in the gate circuit gives the same results. One competing explanation for the same readout involves four errors on the noisier data qubits.
+
+For a deterministic syndrome decoder, the optional check enumerates all subsets of the emitted DEM's independent Bernoulli error instructions, including the empty subset. A correlated instruction with separators remains one mechanism. A shot counts once if any logical bit is wrong. The baseline JSON stores the error probability as an exact fraction of the probabilities represented by Stim. The printed percentages are rounded. The calculation describes the specified model and decoder. Hardware error rates require hardware observations.
+
+The limit is 12 error instructions and 4 million detector-plus-observable cells across all subsets. A request above either limit exits 2. The ordinary single-fault comparison remains available for larger circuits.

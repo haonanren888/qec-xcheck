@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 — 2026-12-04
+
+- Add an optional exact model-weighted logical error rate to the decoder regression report for small detector error models. The command still lists newly missed single faults and uses them to determine its exit code.
+- Include a five-bit repetition-memory example where one new single-fault miss coincides with a lower overall logical error rate.
+
 ## 0.4.3 — 2026-12-04
 
 - Compare repeated detector-error mechanisms and detector offsets during Stim–Cirq conversion checks. Preserve measurement-flip noise during comparison.
