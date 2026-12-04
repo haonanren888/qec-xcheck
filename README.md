@@ -10,7 +10,7 @@ With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, ru
 uv run --script https://raw.githubusercontent.com/haonanren888/qec-xcheck/main/examples/first_report.py
 ```
 
-On this five-data-qubit repetition circuit, switching from equal weights to calibrated matching newly misses **one single fault** (DEM instruction 4, `D3 L0`), even as the **model-weighted logical error rate falls from 5.18359375% to 0.5%**. The report covers all five single errors and all 32 combinations under the example's noise model. [Circuit and interpretation](docs/low-weight-vs-ler.md#exact-rate-on-a-five-bit-repetition-memory).
+On this five-data-qubit repetition circuit, switching from equal weights to calibrated matching newly misses **one single fault** (DEM instruction 4, `D3 L0`), even as the **model-weighted logical error rate falls from 5.18359375% to 0.5%**. The report covers all five single errors and all 32 combinations under the example's noise model. [Explore the result in your browser](https://huggingface.co/spaces/asf88/qec-xcheck) or [inspect the circuit](docs/low-weight-vs-ler.md#exact-rate-on-a-five-bit-repetition-memory).
 
 ## Get a report on your own circuit
 
