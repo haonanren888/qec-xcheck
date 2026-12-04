@@ -2,20 +2,33 @@
 
 Check whether a decoder upgrade starts missing faults your previous decoder corrected. You can also check circuit conversions between Stim, Cirq and OpenQASM.
 
-## Try the single-fault demo
+## Reproduce a decoder regression in one command
 
-In a Python 3.12 virtual environment, install the release wheel and run the bundled circuit from any directory:
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run this from any writable directory. uv sets up Python 3.12 and the pinned release in an isolated environment.
+
+```bash
+uv run --script https://raw.githubusercontent.com/haonanren888/qec-xcheck/main/examples/first_report.py
+```
+
+On this five-data-qubit repetition circuit, switching from equal weights to calibrated matching newly misses **one single fault** (DEM instruction 4, `D3 L0`), even as the **model-weighted logical error rate falls from 5.18359375% to 0.5%**. The report covers all five single errors and all 32 combinations under the example's noise model. [Circuit and interpretation](docs/low-weight-vs-ler.md#exact-rate-on-a-five-bit-repetition-memory).
+
+## Get a report on your own circuit
+
+Append the path to your local, noisy Stim circuit. It must produce a decomposable detector error model (DEM) with at least one error and one logical observable.
+
+```bash
+uv run --script https://raw.githubusercontent.com/haonanren888/qec-xcheck/main/examples/first_report.py "./my circuit.stim"
+```
+
+This compares ordinary and correlated PyMatching on every single DEM fault in your file. Your circuit stays on your machine. Both commands print the path to a new `qec-report-*.json` in the working directory. Read `newly_missed` and `recovered` for the changed fault indices and instructions. The snapshots include the decoder versions, circuit and DEM hashes. The five-bit demo also includes exact logical error probabilities. The report command exits successfully when it writes the report, including when it finds a regression.
+
+## Check an upgrade in CI
+
+For a failing CI gate on new misses, install the same qec-xcheck release into your old and new decoder environments:
 
 ```bash
 python -m pip install "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.5.0/qec_xcheck-0.5.0-py3-none-any.whl"
-python -m xcheck demo
 ```
-
-On PyMatching 2.4.0, ordinary matching misses 0 of 286 single DEM faults and correlated matching misses 6 on this distance-3 circuit. The demo prints the first counterexample. Exit 1 means it found a counterexample. Results can change with the decoder version.
-
-## Check an upgrade on your circuit
-
-Install the same qec-xcheck release in both environments and run these commands on the same file:
 
 ```bash
 old-env/bin/python -m xcheck regression --circuit memory.stim --decoder pymatching --save-baseline baseline.json
@@ -29,6 +42,8 @@ The baseline records **every** missed single DEM instruction. The comparison lis
 **Use in a pull request.** Copy [decoder-upgrade.yml](examples/decoder-upgrade.yml) into your repository at `.github/workflows/decoder-upgrade.yml`. Set `CIRCUIT` to your tracked Stim file under `candidate/`. Commit a `requirements-decoder.txt` in your base branch with your working decoder and Stim versions pinned. In a PR change the decoder pin, keeping Stim fixed for a comparable DEM. The workflow runs the same candidate circuit in two separate environments. For your own decoder, install your package from `base/` and `candidate/` in the respective environments and set `DECODER` to `custom:module:factory`.
 
 **Trying it on your own circuit?** [Share a first run, repeat run or CI result](https://github.com/haonanren888/qec-xcheck/issues/new?template=decoder-trial.md). A short output excerpt and the library versions are enough. Your circuit can stay private.
+
+The installed wheel also includes a rotated-memory single-fault example. Run `python -m xcheck demo` to print its first counterexample. Exit 1 means a counterexample was found.
 
 ## More checks
 
