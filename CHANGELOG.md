@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3 — 2026-12-04
+
+- Compare repeated detector-error mechanisms and detector offsets during Stim–Cirq conversion checks. Preserve measurement-flip noise during comparison.
+- Resolve local qubit and classical-bit bindings when comparing supported OpenQASM 3 control-flow blocks.
+
 ## 0.4.2 — 2026-12-01
 
 - Run the bundled distance-3 example with `python -m xcheck demo` from any directory.

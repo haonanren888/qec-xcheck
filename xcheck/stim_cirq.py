@@ -44,12 +44,17 @@ def _walk(circuit: stim.Circuit):
 
 
 def has_noise(circuit: stim.Circuit) -> bool:
-    return any(inst.name in _NOISE for inst in _walk(circuit))
+    return any(
+        inst.name in _NOISE
+        or (any(inst.gate_args_copy()) and stim.gate_data(inst.name).is_noisy_gate)
+        for inst in _walk(circuit)
+    )
 
 
 def dem_rows(dem: stim.DetectorErrorModel) -> list[tuple[tuple[str, ...], float]]:
     rows: list[tuple[tuple[str, ...], float]] = []
-    for inst in dem:
+    # Expand repeat blocks and incorporate detector offsets into each error target.
+    for inst in dem.flattened():
         if inst.type != "error":
             continue
         mechanism: list[str] = []
@@ -99,13 +104,19 @@ def check_circuit(circuit: stim.Circuit, case_id: str) -> dict:
             broken.append("detector_count")
         if circuit.num_observables != back.num_observables:
             broken.append("observable_count")
-        original_dem = dem_rows(circuit.detector_error_model(decompose_errors=False))
-        back_dem = dem_rows(back.detector_error_model(decompose_errors=False))
-        invariants["dem_errors"] = [len(original_dem), len(back_dem)]
-        invariants["dem_equal"] = dem_equal(original_dem, back_dem)
-        if not invariants["dem_equal"]:
-            broken.append("detector_error_model")
-            detail = _dem_diff(original_dem, back_dem)
+        original_dem = circuit.detector_error_model(decompose_errors=False)
+        back_dem = back.detector_error_model(decompose_errors=False)
+        invariants["dem_errors"] = [original_dem.num_errors, back_dem.num_errors]
+        # Identical serialized models already agree, including their repeat bodies.
+        same_dem = str(original_dem) == str(back_dem)
+        if not same_dem:
+            original_rows = dem_rows(original_dem)
+            back_rows = dem_rows(back_dem)
+            same_dem = dem_equal(original_rows, back_rows)
+            if not same_dem:
+                broken.append("detector_error_model")
+                detail = _dem_diff(original_rows, back_rows)
+        invariants["dem_equal"] = same_dem
         noisy = has_noise(circuit)
         invariants["noise"] = noisy
         if not noisy:

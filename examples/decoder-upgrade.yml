@@ -10,7 +10,7 @@ jobs:
     env:
       CIRCUIT: candidate/circuits/memory.stim
       DECODER: pymatching
-      XCHECK: "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.4.2/qec_xcheck-0.4.2-py3-none-any.whl"
+      XCHECK: "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.4.3/qec_xcheck-0.4.3-py3-none-any.whl"
     steps:
       - uses: actions/checkout@v4
         with:

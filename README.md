@@ -7,7 +7,7 @@ Check whether a decoder upgrade starts missing faults your previous decoder corr
 In a Python 3.12 virtual environment, install the release wheel and run the bundled circuit from any directory:
 
 ```bash
-python -m pip install "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.4.2/qec_xcheck-0.4.2-py3-none-any.whl"
+python -m pip install "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.4.3/qec_xcheck-0.4.3-py3-none-any.whl"
 python -m xcheck demo
 ```
 

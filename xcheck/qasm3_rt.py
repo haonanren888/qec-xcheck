@@ -21,6 +21,7 @@ from qiskit import QuantumCircuit
 from qiskit.circuit import (
     ClassicalRegister,
     Clbit,
+    ControlFlowOp,
     ForLoopOp,
     IfElseOp,
     Parameter,
@@ -33,11 +34,11 @@ from qiskit.quantum_info import Operator
 _NON_UNITARY = {"measure", "reset", "barrier"}
 
 
-def _clbit_indexes(root: QuantumCircuit, target) -> tuple:
+def _clbit_indexes(circuit: QuantumCircuit, target, clbit_binding) -> tuple:
     if isinstance(target, Clbit):
-        return (root.find_bit(target).index,)
+        return _indexes(circuit, (target,), clbit_binding)
     if isinstance(target, ClassicalRegister):
-        return tuple(root.find_bit(bit).index for bit in target)
+        return _indexes(circuit, target, clbit_binding)
     return ("unparsed", type(target).__name__, str(target))
 
 
@@ -49,12 +50,12 @@ def _condition_value(value):
     return ("unparsed", type(value).__name__, str(value))
 
 
-def _condition(root: QuantumCircuit, condition):
+def _condition(circuit: QuantumCircuit, condition, clbit_binding):
     if condition is None:
         return None
     if isinstance(condition, tuple) and len(condition) == 2:
         return {
-            "bits": _clbit_indexes(root, condition[0]),
+            "bits": _clbit_indexes(circuit, condition[0], clbit_binding),
             "value": _condition_value(condition[1]),
         }
     return ("unparsed", type(condition).__name__, str(condition))
@@ -85,58 +86,74 @@ def _params(operation, loop_parameter) -> tuple:
     return tuple(_rewrite(item, loop_parameter) for item in raw)
 
 
-def _indexes(root: QuantumCircuit, bits) -> tuple[int, ...]:
-    return tuple(root.find_bit(bit).index for bit in bits)
+def _indexes(circuit: QuantumCircuit, bits, binding) -> tuple[int, ...]:
+    return tuple(binding[circuit.find_bit(bit).index] for bit in bits)
 
 
 def structure(circuit: QuantumCircuit) -> list:
-    return _walk(circuit, circuit, None)
+    return _structure(circuit, normalize_control_operands=False)
 
 
-def _walk(circuit: QuantumCircuit, root: QuantumCircuit, loop_parameter) -> list:
+def _can_normalize_control_operands(circuit: QuantumCircuit) -> bool:
+    if circuit.num_vars or getattr(circuit, "num_stretches", 0):
+        return False
+    for instruction in circuit.data:
+        operation = instruction.operation
+        if not isinstance(operation, ControlFlowOp):
+            continue
+        if not isinstance(operation, (IfElseOp, WhileLoopOp, ForLoopOp)):
+            return False
+        if isinstance(operation, (IfElseOp, WhileLoopOp)):
+            condition = operation.condition
+            if not (
+                isinstance(condition, tuple)
+                and len(condition) == 2
+                and isinstance(condition[0], (Clbit, ClassicalRegister))
+                and isinstance(condition[1], int)
+            ):
+                return False
+        if not all(_can_normalize_control_operands(block) for block in operation.blocks):
+            return False
+    return True
+
+
+def _structure(circuit: QuantumCircuit, *, normalize_control_operands: bool) -> list:
+    return _walk(
+        circuit, range(circuit.num_qubits), range(circuit.num_clbits), None,
+        normalize_control_operands,
+    )
+
+
+def _walk(circuit, qubit_binding, clbit_binding, loop_parameter, normalize_control_operands) -> list:
     rows = []
     for instruction in circuit.data:
         operation = instruction.operation
-        qubits = _indexes(root, instruction.qubits)
-        clbits = _indexes(root, instruction.clbits)
-        if isinstance(operation, IfElseOp):
-            bodies = [_walk(block, root, loop_parameter) for block in operation.blocks]
-            rows.append(
-                (
-                    "if_else",
-                    qubits,
-                    clbits,
-                    _condition(root, operation.condition),
-                    tuple(bodies),
-                )
+        qubits = _indexes(circuit, instruction.qubits, qubit_binding)
+        clbits = _indexes(circuit, instruction.clbits, clbit_binding)
+        if isinstance(operation, (IfElseOp, WhileLoopOp, ForLoopOp)):
+            if isinstance(operation, ForLoopOp):
+                heading = tuple(operation.params[0])
+                parameter = operation.params[1]
+                child_parameter = parameter if isinstance(parameter, Parameter) else None
+            else:
+                heading = _condition(circuit, operation.condition, clbit_binding)
+                child_parameter = loop_parameter
+            # Resolve the children through the positional bindings. Export
+            # can reorder these lists or remove unused slots.
+            operands = () if normalize_control_operands else (qubits, clbits)
+            bodies = tuple(
+                _walk(block, qubits, clbits, child_parameter, normalize_control_operands)
+                for block in operation.blocks
             )
-            continue
-        if isinstance(operation, WhileLoopOp):
-            rows.append(
-                (
-                    "while_loop",
-                    qubits,
-                    clbits,
-                    _condition(root, operation.condition),
-                    tuple(_walk(operation.blocks[0], root, loop_parameter)),
-                )
-            )
-            continue
-        if isinstance(operation, ForLoopOp):
-            indexset = tuple(operation.params[0])
-            parameter = operation.params[1]
-            if parameter is not None and not isinstance(parameter, Parameter):
-                parameter = None
-            body = _walk(operation.blocks[0], root, parameter)
-            rows.append(("for_loop", qubits, clbits, indexset, tuple(body)))
+            if isinstance(operation, IfElseOp):
+                rows.append(("if_else", *operands, heading, bodies))
+            elif isinstance(operation, WhileLoopOp):
+                rows.append(("while_loop", *operands, heading, tuple(bodies[0])))
+            else:
+                rows.append(("for_loop", *operands, heading, tuple(bodies[0])))
             continue
         rows.append(
-            (
-                operation.name,
-                qubits,
-                clbits,
-                _params(operation, loop_parameter),
-            )
+            (operation.name, qubits, clbits, _params(operation, loop_parameter))
         )
     return rows
 
@@ -171,8 +188,11 @@ def check_circuit(circuit: QuantumCircuit, case_id: str, note: str = "") -> dict
             broken.append("qubit_count")
         if circuit.num_clbits != back.num_clbits:
             broken.append("clbit_count")
-        original_structure = structure(circuit)
-        back_structure = structure(back)
+        normalize_control_operands = (
+            _can_normalize_control_operands(circuit) and _can_normalize_control_operands(back)
+        )
+        original_structure = _structure(circuit, normalize_control_operands=normalize_control_operands)
+        back_structure = _structure(back, normalize_control_operands=normalize_control_operands)
         invariants["gate_sequence_equal"] = original_structure == back_structure
         if original_structure != back_structure:
             broken.append("gate_sequence")
