@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five-bit decoder comparison · qec-xcheck</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#f6f7f5;color:#182b33;font:16px/1.55 "Inter",system-ui,sans-serif}
+main {max-width:58rem;margin:auto;padding:2.8rem clamp(1rem,5vw,3.8rem)}
+header {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bbc8c9;padding-bottom:.8rem}
+header strong, th, .metric small {font-weight:650} a {color:#075b77;text-underline-offset:.2em}
+h1,h2,p {margin:0} h1 {font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.055em;line-height:1.05;margin:2rem 0 1rem;max-width:17em}
+h2 {font-size:1.3rem;letter-spacing:-.025em;margin-bottom:.6rem}
+.metrics {display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.6rem 0 .6rem}
+.metric {background:#fff;border:1px solid #cbd4d3;border-top:3px solid #607480;border-radius:4px;padding:.8rem 1.2rem}
+.metric:last-child {border-top-color:#0d7567}
+.metric b {display:block;font-variant-numeric:tabular-nums;font-size:clamp(1.45rem,3.8vw,2.4rem);line-height:1.35;letter-spacing:-.04em}
+section {margin-top:1.8rem} table {width:100%;border-collapse:collapse;background:#fff;margin:.7rem 0}
+th,td {text-align:left;border-bottom:1px solid #d6dcdb;padding:.42rem .8rem} th {font-size:.93em} .miss {color:#9f301f;font-weight:bold}
+details {border-top:1px solid #cbd4d3;padding:.75rem 0} summary {cursor:pointer;font-weight:650} details p, details ul {margin:.55rem 0 0}
+ul {padding-left:1.3rem} footer {margin-top:1.6rem;color:#485c63;font-size:.86rem} nav {display:flex;flex-wrap:wrap;gap:.7rem 1.2rem}
+@media(max-width:450px) {main {padding-top:1.1rem}.metrics {gap:.45rem}.metric {padding:.55rem}th,td {padding:.35rem}}
+</style></head>
+<body><main>
+<header><strong>qec-xcheck</strong><a href="https://github.com/haonanren888/qec-xcheck">GitHub repository</a></header>
+<h1>Five-bit decoder comparison</h1>
+<p>On the same repetition memory, calibrated matching misses one previously corrected single fault. Its overall logical error probability still falls.</p>
+<section aria-labelledby="rates"><h2 id="rates">Logical error probability</h2>
+<div class="metrics"><div class="metric"><small>Equal weights</small><b>$baseline%</b></div>
+<div class="metric"><small>Calibrated weights</small><b>$candidate%</b></div></div>
+<p>$change percentage points across all $patterns fault patterns in the specified noise model.</p></section>
+<section aria-labelledby="singles"><h2 id="singles">Single faults</h2>
+<p>$added newly missed out of $singles detector error model (DEM) instructions.</p>
+<table><thead><tr><th scope="col">DEM index</th><th scope="col">Equal weights</th><th scope="col">Calibrated</th></tr></thead>
+<tbody>$rows</tbody></table>
+<details><summary>Inspect the newly missed fault</summary><ul>$faults</ul>
+<p>D3 is the triggered detector. L0 marks a flip of the logical observable.</p></details>
+<details><summary>Why can the two results move in opposite directions?</summary>
+<p>An X error on data qubit 8 gives the same detector readout as X errors on all four other data qubits. Each of those four has a 25% error probability, while qubit 8 has a 0.5% probability. The four-error pattern is more likely than the single-error pattern under this model. Weighting the alternatives changes which logical value the decoder predicts.</p></details></section>
+<section><h2>Reproduce this result</h2><nav>
+<a href="https://github.com/haonanren888/qec-xcheck#reproduce-a-decoder-regression-in-one-command">Run the example</a>
+<a href="https://github.com/haonanren888/qec-xcheck#get-a-report-on-your-own-circuit">Use your own circuit</a>
+<a href="report.json" download>Download the report</a></nav></section>
+<footer>Precomputed circuit model · $versions</footer>
+</main></body></html>
