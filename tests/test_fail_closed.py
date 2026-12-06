@@ -507,16 +507,28 @@ def test_timeout_stops_without_claiming_no_counterexample(tmp_path, monkeypatch)
 
 def test_timeout_during_pairs_reports_partial_pair_failures():
     """Claude 2026-11-20: a timeout during pair enumeration keeps COUNTEREXAMPLE and reports the partial pair count."""
+    # 2026-12-06: the 1-second budget alone depended on machine speed. In a fresh
+    # environment, decoder setup can use the whole second, so the documented
+    # TIMEOUT outcome (exit 4, no counterexample yet) is correct there. Escalate
+    # the budget until the run reaches the pair phase; every timed-out attempt
+    # must still be a well-formed TIMEOUT that does not claim "no counterexample".
     import subprocess, sys, os
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = dict(os.environ, PYTHONPATH=root)
-    p = subprocess.run([sys.executable, "-m", "xcheck", "distance", "--circuit",
-                        os.path.join(root, "examples", "rotated_memory_z_d5_r5.stim"),
-                        "--decoder", "pymatching-correlated", "--max-weight", "2", "--timeout", "1"],
-                       capture_output=True, text=True, env=env)
-    if "pair_failures: 1173/" in p.stdout:
-        return  # machine fast enough to finish inside the timeout; nothing partial to check
-    assert p.returncode == 1, p.stdout
-    assert "status: COUNTEREXAMPLE" in p.stdout
-    assert "pair_failures: partial (" in p.stdout
-    assert "pair_failures: not enumerated" not in p.stdout
+    for budget in ("1", "4", "16", "64"):
+        p = subprocess.run([sys.executable, "-m", "xcheck", "distance", "--circuit",
+                            os.path.join(root, "examples", "rotated_memory_z_d5_r5.stim"),
+                            "--decoder", "pymatching-correlated", "--max-weight", "2", "--timeout", budget],
+                           capture_output=True, text=True, env=env)
+        if "pair_failures: 1173/" in p.stdout:
+            return  # finished inside the budget; nothing partial to check
+        if p.returncode == 4:
+            assert "status: TIMEOUT" in p.stdout, p.stdout
+            assert "no counterexample" not in p.stdout.lower(), p.stdout
+            continue  # stopped before any counterexample: try a larger budget
+        assert p.returncode == 1, p.stdout
+        assert "status: COUNTEREXAMPLE" in p.stdout
+        assert "pair_failures: partial (" in p.stdout
+        assert "pair_failures: not enumerated" not in p.stdout
+        return
+    raise AssertionError("no budget up to 64 s reached the pair phase:\n" + p.stdout)

@@ -1,0 +1,28 @@
+# Copy to .github/workflows/paired-upgrade.yml and provide the pinned
+# dependencies, circuit and adapters in your repository. The adapters must load
+# the baseline and candidate side-by-side as described in docs/paired-audit.md.
+name: Paired decoder upgrade
+on: [pull_request]
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'qec-xcheck[distance]==0.6.0' -r requirements-decoder.txt
+      - name: Compare same shots and enforce the interval threshold
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          qec-xcheck paired-shots --circuit circuits/memory.stim --shots 100000 --seed 1 \
+            --baseline custom:adapters:baseline --candidate custom:adapters:candidate \
+            --output-samples paired-shots.npz --max-upper 0.001 --json > paired-result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-audit
+          path: |
+            paired-result.json
+            paired-shots.npz

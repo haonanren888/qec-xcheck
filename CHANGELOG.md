@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-06
+
+- Add `paired-shots` to compare two decoders on the same detector shots: four-cell outcomes, exact McNemar test, Newcombe method 10 confidence interval and optional Hoeffding bound, smallest observed counterexamples, retained and replayable NPZ samples, per-shot timing, and interval-based CI decisions.
+- Add a command-line entry point `qec-xcheck` and a reproducible PyMatching #193 paired audit example.
+- The default paired interval implements Newcombe (1998) method 10 with its continuity-corrected phi coefficient and is tested against every row of the paper's Table III. An earlier 0.6.0 candidate computed method 8 while labelling it method 10; it was never released.
+- `paired-shots` gives each decoder its own copy of the detector rows and of the detector error model, so an adapter that preprocesses either in place cannot change the other decoder's input or the retained samples; the JSON output reports `input_isolation` per arm.
+
 ## 0.5.0 — 2026-12-04
 
 - Add an optional exact model-weighted logical error rate to the decoder regression report for small detector error models. The command still lists newly missed single faults and uses them to determine its exit code.

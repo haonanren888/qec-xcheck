@@ -6,6 +6,7 @@ Checks:
   cirq-classical-control        a Cirq JSON file, or builtin:8525
   qasm3-roundtrip               an OpenQASM 3 file
   distance                      DEM-fault counterexample check (own exit codes)
+  paired-shots                  paired decoder comparison
 
 cirq-classical-control accepts --oracle. Each of the nested, unrolled,
 and JSON simulations is then compared with the independent reference,
@@ -39,6 +40,7 @@ _USAGE = (
     "usage: python -m xcheck known\n"
     "       python -m xcheck demo\n"
     "       python -m xcheck regression --help\n"
+    "       python -m xcheck paired-shots --help\n"
     "       python -m xcheck cirq-classical-control [--oracle] <json-or-builtin:8525>\n"
     "       python -m xcheck <stim-cirq-roundtrip|qasm3-roundtrip> <input>\n"
     "       python -m xcheck distance --circuit <stim file> "
@@ -65,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
         from xcheck.regression import main as regression_main
 
         return regression_main(args[1:])
+    if args and args[0] == "paired-shots":
+        from xcheck.paired_shots import main as paired_main
+
+        return paired_main(args[1:])
     if args and args[0] == "distance":
         from xcheck.distance import main as distance_main
 

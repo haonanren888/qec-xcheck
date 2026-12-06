@@ -306,3 +306,102 @@ This project was developed with AI coding assistants under the direction of the 
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+
+## Paired audit of a decoder change
+
+From a checkout with `qec-xcheck[distance]` installed, replay the retained
+one-million-shot [PyMatching #193 audit](https://github.com/oscarhiggott/PyMatching/issues/193#issuecomment-7453567277):
+
+```sh
+sh examples/paired_193.sh
+```
+
+With Stim 1.16.0, NumPy 2.2.6 and PyMatching 2.4.0, ordinary to correlated
+matching produced 998,692 both correct, 205 rescued, 528 harmed and 575 both
+wrong. The candidate-minus-baseline error rate is +0.000323, with Newcombe 95%
+interval **[+0.000270, +0.000377]**. This is a replay of retained inputs, not a
+promise that a seed produces identical shots on every machine. Decoder versions
+or configuration can also change predictions. The sample's SHA-256 is
+`a3cdd99ba967e0347301ec1ddf973733311549c3b1b8db7b3b81a681153fe559`.
+See [the paired audit guide](docs/paired-audit.md) for assumptions, adapters,
+and CI usage. The script writes a new temporary NPZ and reports its path.
+
+## Paired shots: compare two decoders on the same samples
+
+`paired-shots` compares logical-observable predictions for the same detector
+readings. It requires NumPy and Stim, plus the chosen decoder dependencies (the
+`distance` extra includes PyMatching). The circuit is always required to build
+its detector error model with `decompose_errors=True`. A shot is wrong if any
+observable differs from the supplied true observable vector. The baseline and
+candidate use the existing `distance` decoder names and custom factory contract:
+`pymatching`, `pymatching-correlated`, `tesseract`, `toy-broken`, or
+`custom:module:function` (the factory receives the DEM and returns a callable
+or an object with `decode_batch`). Both run in this Python environment; for
+comparisons of versions, make both implementations available through custom
+factories. A decoder must produce binary arrays of shape `(shots, observables)`.
+
+```sh
+python -m xcheck paired-shots --circuit memory.stim --shots 1000000 --seed 1 \
+  --baseline pymatching --candidate pymatching-correlated \
+  --output-samples shots.npz --json
+python -m xcheck paired-shots --circuit memory.stim --samples shots.npz \
+  --baseline pymatching --candidate pymatching-correlated \
+  --output-samples replay.npz --json
+python -m xcheck paired-shots --circuit memory.stim --samples detectors.b8 \
+  --observables observables.b8 --baseline pymatching --candidate pymatching-correlated \
+  --output-samples retained.npz --json
+```
+
+NPZ input must contain two unpacked, two-dimensional 0/1 arrays named
+`detectors` and `observables`, with one row per shot and circuit-matching
+column counts. For b8, provide **separate** Stim b8 detector and observable
+files, with matching row counts and bit ordering from Stim's b8 format. The
+output NPZ retains both arrays and both prediction arrays; its SHA-256 and the
+circuit SHA-256 are in the report. Output must be a new `.npz` file and will
+never overwrite an input or an existing file. Examples list zero-based shot and
+detector indices, sorted by detector count and then shot index. `--examples k`
+selects up to k examples per direction (default 5).
+
+The four cells are both correct, rescued (baseline wrong, candidate correct),
+harmed (baseline correct, candidate wrong), and both wrong. The signed net
+count and error-rate difference are candidate minus baseline; positive is worse.
+The exact two-sided McNemar p-value is twice the lower binomial tail conditional
+on the number of discordant pairs, capped at 1. The default 95% interval is
+Newcombe's paired-proportion hybrid Wilson score interval (method 10): R. G.
+Newcombe, "Improved confidence intervals for the difference between binomial
+proportions based on paired data", *Statistics in Medicine* 17 (1998),
+2635–2650. It uses both marginal Wilson intervals and the estimated correlation
+between the paired outcomes. When a marginal variance is zero, the correlation
+is undefined and is set to zero. This is an approximate interval, especially
+when counts are small or at boundaries. In particular, perfect observed
+agreement with equal symmetric marginal Wilson limits can give a zero-width
+interval; this does not prove the true difference is exactly zero. For a
+non-degenerate conservative bound, select `--ci-method hoeffding`, which uses the
+conservative Hoeffding bound for the mean of the paired differences in [-1, 1]:
+estimate ± `sqrt(2*log(40)/n)`, clipped to [-1, 1]. Reference: W. Hoeffding,
+*JASA* 58 (1963), 13–30, DOI 10.1080/01621459.1963.10500830.
+
+The interval estimates the error-rate difference; exact McNemar tests equal
+marginal error rates conditional on the number of discordant pairs. They use
+different approximations or conditioning and may disagree, particularly for
+small samples or the conservative Hoeffding bound. Both interpretations assume
+independent shots drawn under comparable conditions; correlated hardware runs
+and post-selection can invalidate them.
+
+`--ci` exits 1 when the selected interval's lower bound exceeds zero, indicating
+a worse candidate at the interval's confidence level. `--max-upper X` also
+enables CI and exits 1 if the selected interval's upper bound exceeds X,
+expressed as a rate (e.g. 0.001, not 0.1 percent). Otherwise
+the command exits 0; malformed data, unavailable decoders and runtime errors
+exit 2. `--json` emits a JSON object (the default output is also formatted
+JSON). Each timing uses an individual `decode_batch` call on one shot, with
+setup and output validation excluded, and reports mean and p95 wall time. This
+includes Python call overhead, is measured sequentially, and is not a batch
+throughput or production latency benchmark.
+
+A fixed seed makes sampling repeatable only under compatible Stim versions,
+execution and machine conditions. SIMD width and other platform differences can
+change individual shots; across machines only statistical reproducibility is
+expected. Use the saved NPZ for exact input replay. The same input does not
+guarantee identical predictions for nondeterministic decoders or changed
+versions/configurations.
