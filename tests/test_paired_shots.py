@@ -220,7 +220,7 @@ def test_input_isolation_between_arms(tmp_path, capsys, base, cand, mutated):
 def test_package_version_matches_metadata():
     import importlib.metadata
     import xcheck
-    assert xcheck.__version__ == "0.6.0"
+    assert xcheck.__version__ == "0.6.1"
     try:
         installed = importlib.metadata.version("qec-xcheck")
     except importlib.metadata.PackageNotFoundError:

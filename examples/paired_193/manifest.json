@@ -1,0 +1,12 @@
+{
+  "baseline": "pymatching",
+  "candidate": "pymatching-correlated",
+  "sample_sha256": "a3cdd99ba967e0347301ec1ddf973733311549c3b1b8db7b3b81a681153fe559",
+  "circuit_sha256": "e31b57f43f1026cc305c7c7a7b6c8f5932198c268a039bb680a3b36870f2f32b",
+  "versions": {
+    "python": "3.12.13",
+    "stim": "1.16.0",
+    "numpy": "2.2.6",
+    "pymatching": "2.4.0"
+  }
+}

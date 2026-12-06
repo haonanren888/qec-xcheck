@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+- Lead with fixed-shot settings comparisons for the Tesseract queue and PyMatching correlated matching.
+- Add `explain-shot` to inspect one retained shot, optionally replay both decoders, and enumerate minimum fault sets in the supplied detector error model.
+- Allow optional decoder path capture for selected shots. Replaying a custom factory requires explicit caller authorization for its exact decoder name.
+- Audit per-shot validity for status-aware decoders, including Tesseract and optional LDPC belief propagation. Report strict and prediction-only paired counts and replay the retained statuses.
+
 ## 0.6.0 — 2026-12-06
 
 - Add `paired-shots` to compare two decoders on the same detector shots: four-cell outcomes, exact McNemar test, Newcombe method 10 confidence interval and optional Hoeffding bound, smallest observed counterexamples, retained and replayable NPZ samples, per-shot timing, and interval-based CI decisions.

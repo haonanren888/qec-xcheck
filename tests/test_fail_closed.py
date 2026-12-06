@@ -514,7 +514,8 @@ def test_timeout_during_pairs_reports_partial_pair_failures():
     # must still be a well-formed TIMEOUT that does not claim "no counterexample".
     import subprocess, sys, os
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    env = dict(os.environ, PYTHONPATH=root)
+    pythonpath = os.pathsep.join(filter(None, (root, os.environ.get('PYTHONPATH'))))
+    env = dict(os.environ, PYTHONPATH=pythonpath)
     for budget in ("1", "4", "16", "64"):
         p = subprocess.run([sys.executable, "-m", "xcheck", "distance", "--circuit",
                             os.path.join(root, "examples", "rotated_memory_z_d5_r5.stim"),

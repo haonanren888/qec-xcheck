@@ -1,6 +1,39 @@
 # qec-xcheck
 
-Check whether a decoder upgrade starts missing faults your previous decoder corrected. You can also check circuit conversions between Stim, Cirq and OpenQASM.
+Audit decoder and setting changes on the same detector shots. See which predictions improve, which get worse, and replay an individual disagreement. You can also check circuit conversions between Stim, Cirq and OpenQASM.
+
+## Same error count, different shots
+
+On 32,768 retained rotated-memory d5 X shots, raising Tesseract's queue limit from 4,096 to 200,000 with `det_beam=5` gives **329 prediction errors on each side**, while **rescuing 3 shots and harming 3 others**. Counting either a wrong prediction or a low-confidence result as a failure gives 338 → 329.
+
+Install the checkout with `python -m pip install ".[distance]"`. The [archived predictions and flags](examples/paired_settings_d5/) reproduce these counts.
+
+```bash
+python examples/paired_settings_d5/recount_queue.py
+```
+
+## Turn on correlated matching on the same shots
+
+Comparing ordinary with correlated PyMatching on the same 32,768 detector records **rescues 264 and harms 122**. The prediction error count goes from 549 to 407. The 95% Newcombe method 10 interval for candidate minus baseline is [−0.55290, −0.31669] percentage points. The extra arrays in the input archive are ignored when these two decoders generate their own predictions.
+
+```bash
+replay_dir="$(mktemp -d)"
+python -m xcheck paired-shots \
+  --circuit examples/paired_settings_d5/circuit.stim \
+  --samples examples/paired_settings_d5/tesseract_queue.npz \
+  --baseline pymatching --candidate pymatching-correlated --examples 5 --json \
+  --output-samples "$replay_dir/paired.npz"
+```
+
+## Replay one harmed shot
+
+Shot 6496 (zero-based) is one of the 122 harmed shots in the correlated-matching example. The reference and ordinary matching predict `1`; correlated matching predicts `0`. Replay it from the archive created above.
+
+```bash
+python -m xcheck explain-shot "$replay_dir/paired.npz" 6496 --replay
+```
+
+The report shows the triggered detectors, both archived predictions and fresh decoder paths. For this shot the default fault search completes through weight two without finding a matching set.
 
 ## Reproduce a decoder regression in one command
 
@@ -331,14 +364,17 @@ and CI usage. The script writes a new temporary NPZ and reports its path.
 `paired-shots` compares logical-observable predictions for the same detector
 readings. It requires NumPy and Stim, plus the chosen decoder dependencies (the
 `distance` extra includes PyMatching). The circuit is always required to build
-its detector error model with `decompose_errors=True`. A shot is wrong if any
-observable differs from the supplied true observable vector. The baseline and
-candidate use the existing `distance` decoder names and custom factory contract:
-`pymatching`, `pymatching-correlated`, `tesseract`, `toy-broken`, or
+its detector error model with `decompose_errors=True`. Strict scoring counts
+incorrect observables and non-`ok` statuses as failures. The baseline and
+candidate use the `distance` decoder names and custom factory contract:
+`pymatching`, `pymatching-correlated`, `tesseract`, `ldpc-bp`, `toy-broken`, or
 `custom:module:function` (the factory receives the DEM and returns a callable
 or an object with `decode_batch`). Both run in this Python environment; for
 comparisons of versions, make both implementations available through custom
-factories. A decoder must produce binary arrays of shape `(shots, observables)`.
+factories. Status-aware decoders can report low confidence, invalid output, or a
+timeout even when they produce a binary prediction. The prediction-only result
+uses pairs with predictions from both arms. See the
+[validity audit guide](docs/validity-audit.md) for the adapter contract and both scores.
 
 ```sh
 python -m xcheck paired-shots --circuit memory.stim --shots 1000000 --seed 1 \
@@ -356,8 +392,8 @@ NPZ input must contain two unpacked, two-dimensional 0/1 arrays named
 `detectors` and `observables`, with one row per shot and circuit-matching
 column counts. For b8, provide **separate** Stim b8 detector and observable
 files, with matching row counts and bit ordering from Stim's b8 format. The
-output NPZ retains both arrays and both prediction arrays; its SHA-256 and the
-circuit SHA-256 are in the report. Output must be a new `.npz` file and will
+output NPZ retains the input, prediction and status arrays. The report gives the
+sample and circuit SHA-256 hashes. Output must be a new `.npz` file and will
 never overwrite an input or an existing file. Examples list zero-based shot and
 detector indices, sorted by detector count and then shot index. `--examples k`
 selects up to k examples per direction (default 5).
@@ -388,13 +424,13 @@ small samples or the conservative Hoeffding bound. Both interpretations assume
 independent shots drawn under comparable conditions; correlated hardware runs
 and post-selection can invalidate them.
 
-`--ci` exits 1 when the selected interval's lower bound exceeds zero, indicating
+`--ci` uses strict scoring and exits 1 when the selected interval's lower bound exceeds zero, indicating
 a worse candidate at the interval's confidence level. `--max-upper X` also
 enables CI and exits 1 if the selected interval's upper bound exceeds X,
 expressed as a rate (e.g. 0.001, not 0.1 percent). Otherwise
 the command exits 0; malformed data, unavailable decoders and runtime errors
 exit 2. `--json` emits a JSON object (the default output is also formatted
-JSON). Each timing uses an individual `decode_batch` call on one shot, with
+JSON). Each timing uses one decoder call on one shot, with
 setup and output validation excluded, and reports mean and p95 wall time. This
 includes Python call overhead, is measured sequentially, and is not a batch
 throughput or production latency benchmark.
@@ -405,3 +441,25 @@ change individual shots; across machines only statistical reproducibility is
 expected. Use the saved NPZ for exact input replay. The same input does not
 guarantee identical predictions for nondeterministic decoders or changed
 versions/configurations.
+
+### Explain and replay one paired shot
+
+New `paired-shots` archives embed the circuit and decoder names, plus the packages in use. For a legacy archive, give the original JSON report and circuit so the tool can check the saved input hashes.
+
+```bash
+python -m xcheck explain-shot old.npz 123 --manifest paired.json --circuit circuit.stim --replay
+```
+
+Adding `--capture-path-shot 123` to `paired-shots` stores path evidence for that zero-based row. Repeat it for multiple rows. The path capture performs an additional decode after the original predictions. `archived_path` shows this stored evidence and `--replay` performs a fresh single-row decode for each arm. Depending on the adapter, the path reports PyMatching edges or Tesseract or custom DEM mechanism indices. Each arm uses its own model and copied detector row.
+
+The minimum-fault search counts a DEM error instruction as one mechanism, including its correlated components. It checks weights 0–2 by default. `--max-weight 3` also checks triples when the pair-check budget permits, with `--max-pair-checks` available to reduce that budget. The report counts minimum sets, shows up to five, and lists up to three matching circuit locations per displayed mechanism. These are possible faults within the supplied model.
+
+Replay of `custom:module:factory` requires explicit authorization with `--allow-custom-decoder custom:module:factory`. Repeat the option if both arms use distinct custom factories. Authorize only code you trust to run locally. Replay compares recorded fingerprints of the entry file when available. A custom decoder can expose path evidence with `explain_shot(row)`, returning `{"dem_error_indices": [0, 3]}` with distinct indices into the flattened DEM.
+
+With a status-aware archive, replay compares both predictions and statuses. A
+missing prediction is displayed as `null` and has unavailable path evidence.
+Legacy archives without statuses use prediction-only replay.
+
+The command exits 0 on success, 1 when a compared prediction or status differs,
+2 on invalid input or missing custom authorization, 3 on an incomplete fault
+search, and 4 when the saved custom source fingerprint differs.

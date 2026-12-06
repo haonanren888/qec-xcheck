@@ -9,7 +9,13 @@ from pathlib import Path
 import sys
 import time
 
+from xcheck import __version__
 from xcheck.distance import _require_decoder_output, load_decoder
+from xcheck.decoder_evidence import custom_path, custom_source_identity, tesseract_path
+
+
+_SHOT_STATUSES = ('ok', 'low_confidence', 'invalid', 'timeout')
+_NO_PREDICTION = 255
 
 
 def exact_mcnemar(rescued, harmed):
@@ -100,17 +106,99 @@ def _sha(path):
 
 def _timed_decode(fn, dets, n_obs):
     import numpy as np
-    # Each measurement wraps exactly one decode_batch call; validation excluded.
+    # Each measurement wraps exactly one decoder call. Validation is separate.
     predictions = np.empty((len(dets), n_obs), dtype=np.uint8)
     elapsed = np.empty(len(dets), dtype=np.int64)
+    statuses = np.full(len(dets), 'ok', dtype='<U14')
+    status_fn = getattr(fn, 'decode_batch_with_status', None)
+    if status_fn is None:
+        status_fn = getattr(getattr(fn, '__self__', None), 'decode_batch_with_status', None)
+    decode = fn if status_fn is None else status_fn
     for i in range(len(dets)):
         start = time.perf_counter_ns()
-        raw = fn(dets[i:i + 1])
+        raw = decode(dets[i:i + 1])
         elapsed[i] = time.perf_counter_ns() - start
+        if status_fn is not None:
+            if not isinstance(raw, tuple) or len(raw) != 2:
+                raise ValueError('decode_batch_with_status must return (predictions, statuses)')
+            raw, state = raw
+            state = np.asarray(state)
+            if state.shape != (1,) or state[0] not in _SHOT_STATUSES:
+                raise ValueError('invalid per-shot decoder status')
+            statuses[i] = state[0]
+            if raw is None and state[0] != 'ok':
+                predictions[i] = _NO_PREDICTION
+                continue
         predictions[i:i + 1] = _require_decoder_output(raw, 1, n_obs)
-    return predictions, {"mean_seconds": float(elapsed.mean() / 1e9),
-                         "p95_seconds": float(np.percentile(elapsed, 95) / 1e9),
-                         "measurement": "one decode_batch call per shot; validation and setup excluded"}
+    return predictions, statuses, {
+        "mean_seconds": float(elapsed.mean() / 1e9),
+        "p95_seconds": float(np.percentile(elapsed, 95) / 1e9),
+        "measurement": "one decoder call per shot, excluding validation and setup",
+        "status_source": "assumed_ok_unavailable" if status_fn is None else "decoder_reported",
+    }
+
+
+def _prediction_record(prediction):
+    return None if (prediction == _NO_PREDICTION).all() else prediction.tolist()
+
+
+def _four_cells(baseline_wrong, candidate_wrong):
+    import numpy as np
+    return {
+        'both_correct': int(np.count_nonzero(~baseline_wrong & ~candidate_wrong)),
+        'rescued': int(np.count_nonzero(baseline_wrong & ~candidate_wrong)),
+        'harmed': int(np.count_nonzero(~baseline_wrong & candidate_wrong)),
+        'both_wrong': int(np.count_nonzero(baseline_wrong & candidate_wrong)),
+    }
+
+
+def _capture_path(name, dem, syndrome, saved):
+    if (saved == _NO_PREDICTION).all():
+        return {'status': 'unavailable', 'reason': 'missing prediction'}
+    if name.startswith('custom:'):
+        return custom_path(name, dem, syndrome, saved)
+    if name == 'tesseract':
+        return tesseract_path(dem, syndrome, saved)
+    return _capture_pymatching_path(name, dem, syndrome, saved)
+
+
+def _capture_pymatching_path(name, dem, syndrome, saved):
+    """Separately decode one shot after the original batch call; never claim its internal path."""
+    if name not in ('pymatching', 'pymatching-correlated'):
+        return {'status': 'unavailable', 'reason': 'adapter does not expose matching edges'}
+    import numpy as np
+    try:
+        import pymatching
+        correlated = name == 'pymatching-correlated'
+        matcher = pymatching.Matching.from_detector_error_model(dem.copy(), enable_correlations=correlated)
+        raw = matcher.decode(np.array(syndrome, copy=True), enable_correlations=correlated)
+        prediction = _require_decoder_output(np.asarray(raw).reshape(1, -1), 1, len(saved))[0]
+        edges = matcher.decode_to_edges_array(np.array(syndrome, copy=True), enable_correlations=correlated)
+        parity = np.zeros(len(saved), dtype=np.uint8)
+        boundary = np.zeros(len(syndrome), dtype=np.uint8)
+        for u, v in edges:
+            u, v = int(u), int(v)
+            if u == -1:
+                u, v = v, u
+            boundary[u] ^= 1
+            if v == -1:
+                data = matcher.get_boundary_edge_data(u)
+            else:
+                boundary[v] ^= 1
+                data = matcher.get_edge_data(u, v)
+            for fault_id in data['fault_ids']:
+                if not 0 <= fault_id < len(saved):
+                    raise ValueError(f'edge fault id out of range: {fault_id}')
+                parity[fault_id] ^= 1
+        return {'status': 'captured', 'edges': edges.tolist(),
+                'additional_prediction': prediction.tolist(),
+                'additional_prediction_matches_archive': bool(np.array_equal(prediction, saved)),
+                'edge_observable_parity': parity.tolist(),
+                'edge_parity_matches_archive': bool(np.array_equal(parity, saved)),
+                'edge_boundary_matches_input': bool(np.array_equal(boundary, syndrome)),
+                'provenance': 'Separate additional decode and edge call after original decode_batch; not the original call path.'}
+    except Exception as exc:
+        return {'status': 'unavailable', 'reason': f'{type(exc).__name__}: {exc}'}
 
 
 def run(args):
@@ -141,6 +229,9 @@ def run(args):
     n = len(dets)
     if not n or len(obs) != n:
         raise ValueError("input must have equal, nonzero detector and observable rows")
+    capture_shots = getattr(args, 'capture_path_shot', None) or []
+    if len(set(capture_shots)) != len(capture_shots) or any(i < 0 or i >= n for i in capture_shots):
+        raise ValueError('--capture-path-shot indices must be unique and in range')
     if args.samples and args.shots is not None:
         raise ValueError("--shots cannot be combined with --samples")
     if args.observables and (not args.samples or not args.samples.endswith('.b8')):
@@ -158,6 +249,9 @@ def run(args):
     source_digest = hashlib.sha256(dets.tobytes()).hexdigest()
     dem_text = str(dem)
     decoders, arm_inputs, isolation = [], [], {}
+    custom_sources = {arm: custom_source_identity(name) for arm, name in
+                      (('baseline', args.baseline), ('candidate', args.candidate))
+                      if name.startswith('custom:')}
     for arm, name in (('baseline', args.baseline), ('candidate', args.candidate)):
         arm_dem = dem.copy()
         decoder, error = load_decoder(name, arm_dem)
@@ -172,13 +266,24 @@ def run(args):
                           "modified_its_model_copy": str(arm_dem) != dem_text}
     if hashlib.sha256(dets.tobytes()).hexdigest() != source_digest or str(dem) != dem_text:
         raise RuntimeError("source detector rows or model changed during decoding")
-    (baseline, t_base), (candidate, t_cand) = outputs
-    eb = np.any(baseline != obs, axis=1)
-    ec = np.any(candidate != obs, axis=1)
-    both_correct = int(np.count_nonzero(~eb & ~ec))
-    rescued = int(np.count_nonzero(eb & ~ec))
-    harmed = int(np.count_nonzero(~eb & ec))
-    both_wrong = int(np.count_nonzero(eb & ec))
+    (baseline, status_base, t_base), (candidate, status_cand, t_cand) = outputs
+    comparable = np.all(baseline != _NO_PREDICTION, axis=1) & np.all(candidate != _NO_PREDICTION, axis=1)
+    loose_b = np.any(baseline != obs, axis=1)
+    loose_c = np.any(candidate != obs, axis=1)
+    eb = loose_b | (status_base != 'ok')
+    ec = loose_c | (status_cand != 'ok')
+    counts = _four_cells(eb, ec)
+    validity = {
+        'strict': counts,
+        'prediction_only': _four_cells(loose_b[comparable], loose_c[comparable]),
+        'prediction_only_missing_shots': int(np.count_nonzero(~comparable)),
+        'shots_with_changed_cell': int(np.count_nonzero(comparable & ((eb != loose_b) | (ec != loose_c)))),
+        'status_counts': {
+            arm: {state: int(np.count_nonzero(states == state)) for state in _SHOT_STATUSES}
+            for arm, states in (('baseline', status_base), ('candidate', status_cand))
+        },
+    }
+    rescued, harmed, both_wrong = (counts[key] for key in ('rescued', 'harmed', 'both_wrong'))
     p = exact_mcnemar(rescued, harmed)
     ci = paired_interval(rescued, harmed, n, both_wrong, args.ci_method)
     examples = {}
@@ -186,29 +291,46 @@ def run(args):
         ids = np.flatnonzero(mask)
         order = np.argsort(dets[ids].sum(axis=1), kind='stable')[:args.examples]
         examples[name] = [{"shot_index": int(i), "detectors": np.flatnonzero(dets[i]).tolist(),
-                           "baseline_prediction": baseline[i].tolist(),
-                           "candidate_prediction": candidate[i].tolist(), "observables": obs[i].tolist()}
+                           "baseline_prediction": _prediction_record(baseline[i]),
+                           "candidate_prediction": _prediction_record(candidate[i]), "observables": obs[i].tolist(),
+                           "baseline_status": str(status_base[i]), "candidate_status": str(status_cand[i])}
                           for i in ids[order]]
     # Exclusive creation protects user files, including against races.
-    with open(output, 'xb') as f:
-        np.savez_compressed(f, detectors=dets, observables=obs,
-                            baseline_predictions=baseline, candidate_predictions=candidate)
-    ci_fail = args.ci and ((ci[0] > 0) or
-                           (args.max_upper is not None and ci[1] > args.max_upper))
     import importlib.metadata
-    versions = {"python": sys.version.split()[0], "stim": stim.__version__, "numpy": np.__version__}
-    for package in ("pymatching", "tesseract-decoder"):
+    versions = {"xcheck": __version__, "python": sys.version.split()[0],
+                "stim": stim.__version__, "numpy": np.__version__}
+    for package in ("pymatching", "tesseract-decoder", "ldpc"):
         try:
             versions[package] = importlib.metadata.version(package)
         except importlib.metadata.PackageNotFoundError:
             pass
+    metadata = {"format": 1, "circuit": str(circuit), "circuit_sha256": _sha(circuit_path),
+                "baseline": args.baseline, "candidate": args.candidate, "versions": versions}
+    if custom_sources:
+        metadata['custom_decoder_sources'] = {
+            arm: {'before_decode': source, 'after_decode': custom_source_identity(name)}
+            for arm, name in (('baseline', args.baseline), ('candidate', args.candidate))
+            if (source := custom_sources.get(arm)) is not None}
+    if capture_shots:
+        metadata['captured_paths'] = {
+            str(i): {arm: _capture_path(name, dem, dets[i], prediction[i])
+                     for arm, name, prediction in (('baseline', args.baseline, baseline),
+                                                   ('candidate', args.candidate, candidate))}
+            for i in capture_shots}
+    with open(output, 'xb') as f:
+        np.savez_compressed(f, detectors=dets, observables=obs,
+                            baseline_predictions=baseline, candidate_predictions=candidate,
+                            baseline_statuses=status_base, candidate_statuses=status_cand,
+                            metadata_json=np.array(json.dumps(metadata)))
+    ci_fail = args.ci and ((ci[0] > 0) or
+                           (args.max_upper is not None and ci[1] > args.max_upper))
+    capture_entries = [v for arms in metadata.get('captured_paths', {}).values() for v in arms.values()]
     return {"status": "CI_FAIL" if ci_fail else "OK", "exit_code": int(ci_fail),
-            "versions": versions,
+            "versions": versions, "validity_audit": validity,
             "shots": n, "seed": None if args.samples else args.seed,
             "baseline": args.baseline, "candidate": args.candidate,
             "circuit_sha256": _sha(circuit_path),
-            "counts": {"both_correct": both_correct, "rescued": rescued,
-                       "harmed": harmed, "both_wrong": both_wrong},
+            "counts": counts,
             "net_error_count_candidate_minus_baseline": harmed - rescued,
             "net_error_rate_candidate_minus_baseline": (harmed - rescued) / n,
             "mcnemar_exact_two_sided_p": p,
@@ -220,7 +342,15 @@ def run(args):
             "examples": examples, "sample_file": str(output), "sample_sha256": _sha(output),
             "timing": {"baseline": t_base, "candidate": t_cand},
             "input_isolation": isolation,
-            "ci": {"enabled": args.ci, "alpha_two_sided": 0.05, "max_upper": args.max_upper}}
+            "path_capture": {"requested_shots": capture_shots,
+                "unavailable_arms": sum(v['status'] == 'unavailable' for v in capture_entries),
+                "inconsistent_arms": sum(v['status'] == 'captured' and not all(v.get(k, True) for k in (
+                    ('additional_prediction_matches_archive', 'fault_parity_matches_archive',
+                     'fault_boundary_matches_input', 'native_observables_match_parity')
+                    if 'dem_error_indices' in v else
+                    ('additional_prediction_matches_archive', 'edge_parity_matches_archive',
+                     'edge_boundary_matches_input'))) for v in capture_entries)},
+            "ci": {"scoring": "strict", "enabled": args.ci, "alpha_two_sided": 0.05, "max_upper": args.max_upper}}
 
 
 class _ArgumentParser(argparse.ArgumentParser):
@@ -240,6 +370,8 @@ def main(argv=None):
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--examples', type=int, default=5, help='maximum examples per direction')
     parser.add_argument('--output-samples', default='paired-shots.npz')
+    parser.add_argument('--capture-path-shot', type=int, action='append',
+                        help='zero-based shot for a separate decoder path capture (repeatable)')
     parser.add_argument('--ci', action='store_true')
     parser.add_argument('--ci-method', choices=('newcombe', 'hoeffding'), default='newcombe')
     parser.add_argument('--max-upper', type=float, help='maximum acceptable upper 95%% bound, in error-rate units; enables CI')

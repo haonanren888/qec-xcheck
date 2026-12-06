@@ -1,7 +1,9 @@
 # Paired audit of decoder changes
 
-Run both decoders on the same detector and observable arrays. Each shot is an
-error when any predicted observable differs from its true observable. The four
+Run both decoders on the same detector and observable arrays. Strict scoring
+treats incorrect predictions and non-`ok` statuses as errors. The separate
+prediction-only grid uses shots with a binary prediction from both decoders.
+See the [validity audit guide](validity-audit.md) for the status contract. The four
 cells are both correct, rescued (baseline wrong, candidate correct), harmed
 (baseline correct, candidate wrong), and both wrong. The signed rate difference
 is candidate minus baseline, so positive is worse. The exact two-sided McNemar
@@ -24,8 +26,8 @@ qec-xcheck paired-shots --circuit memory.stim --samples shots.npz \
 ```
 
 Output must be a new path. The NPZ stores unpacked detector and observable
-arrays and both prediction arrays. Replay reads the first two and runs the
-decoders again; it does not use stored predictions. The report records the
+arrays and both prediction and status arrays. For the `--samples` command,
+the detector and observable arrays supply the inputs to fresh decodes. The report records the
 circuit and output sample SHA-256, versions, counts, examples and timings.
 Separate Stim b8 detector and observable files are supported through `--samples`
 and `--observables`. A seed is not a cross-machine per-shot guarantee: Stim

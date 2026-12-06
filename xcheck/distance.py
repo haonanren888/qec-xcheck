@@ -596,6 +596,66 @@ def load_decoder(name: str, dem):
 
         decode_batch.planted_fault_index = planted
         return decode_batch, None
+    if name == "ldpc-bp":
+        try:
+            import ldpc
+            from scipy.sparse import csc_matrix
+            np = _import_numpy()
+        except ImportError:
+            return None, "UNAVAILABLE: ldpc, scipy or numpy is not installed"
+        # Each DEM error instruction is an independent latent fault, even when
+        # its targets contain graphlike decomposition separators.
+        probabilities = []
+        detector_rows, detector_columns = [], []
+        logical_rows, logical_columns = [], []
+        for inst in dem.flattened():
+            if inst.type != "error":
+                continue
+            j = len(probabilities)
+            p = float(inst.args_copy()[0])
+            if not 0.0 < p < 1.0:
+                raise ValueError("ldpc-bp requires each DEM fault probability strictly between 0 and 1")
+            probabilities.append(p)
+            detectors, observables = set(), set()
+            for target in inst.targets_copy():
+                if target.is_relative_detector_id():
+                    detectors.symmetric_difference_update([target.val])
+                elif target.is_logical_observable_id():
+                    observables.symmetric_difference_update([target.val])
+            detector_rows.extend(detectors)
+            detector_columns.extend([j] * len(detectors))
+            logical_rows.extend(observables)
+            logical_columns.extend([j] * len(observables))
+        if not probabilities or not dem.num_detectors:
+            raise ValueError("ldpc-bp requires at least one DEM fault and detector")
+        detector_matrix = csc_matrix((np.ones(len(detector_rows), dtype=np.uint8), (detector_rows, detector_columns)),
+                                     shape=(dem.num_detectors, len(probabilities)))
+        logical = csc_matrix((np.ones(len(logical_rows), dtype=np.uint8), (logical_rows, logical_columns)),
+                             shape=(dem.num_observables, len(probabilities)))
+        bp = ldpc.BpDecoder(detector_matrix, error_channel=probabilities, max_iter=0,
+                            bp_method="minimum_sum", schedule="parallel",
+                            omp_thread_count=1, input_vector_type="syndrome")
+        if not hasattr(bp, "converge"):
+            return None, "UNAVAILABLE: ldpc BpDecoder does not expose converge"
+
+        def decode_batch_with_status(syndromes):
+            rows = np.asarray(syndromes, dtype=np.uint8)
+            predictions = np.empty((len(rows), dem.num_observables), dtype=np.uint8)
+            statuses = []
+            for i, syndrome in enumerate(rows):
+                estimate = np.asarray(bp.decode(syndrome))
+                converged = bool(bp.converge)
+                estimate = _require_decoder_output(estimate.reshape(1, -1), 1, len(probabilities))[0]
+                valid = np.array_equal(np.asarray(detector_matrix @ estimate).ravel() % 2, syndrome)
+                predictions[i] = np.asarray(logical @ estimate).ravel() % 2
+                statuses.append("ok" if converged and valid else "invalid")
+            return predictions, statuses
+
+        def decode_batch(syndromes):
+            return decode_batch_with_status(syndromes)[0]
+
+        decode_batch.decode_batch_with_status = decode_batch_with_status
+        return decode_batch, None
     if name == "tesseract":
         try:
             tesseract_decoder = _import_tesseract()
@@ -614,6 +674,21 @@ def load_decoder(name: str, dem):
             predicted = _decoder.decode_batch(np.ascontiguousarray(syndromes.astype(bool)))
             return np.asarray(predicted, dtype=np.uint8)
 
+        def decode_batch_with_status(syndromes, _decoder=decoder):
+            np = _import_numpy()
+            rows = np.asarray(syndromes)
+            predictions = np.empty((len(rows), dem.num_observables), dtype=np.uint8)
+            statuses = []
+            for i, syndrome in enumerate(rows):
+                raw = _decoder.decode(np.ascontiguousarray(syndrome, dtype=bool))
+                statuses.append("low_confidence" if _decoder.low_confidence_flag else "ok")
+                predictions[i] = _require_decoder_output(
+                    np.asarray(raw).reshape(1, -1), 1, dem.num_observables
+                )[0]
+            return predictions, statuses
+
+        if callable(getattr(decoder, "decode", None)) and hasattr(decoder, "low_confidence_flag"):
+            decode_batch.decode_batch_with_status = decode_batch_with_status
         return decode_batch, None
     if name.startswith("custom:"):
         try:
