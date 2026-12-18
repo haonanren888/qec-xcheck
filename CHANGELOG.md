@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Add `audit-cert` to verify side-specific upper bounds from algebraic CSS logical witnesses. This does not verify lower bounds or exact distances.
+
 ## 0.6.1
 
 - Lead with fixed-shot settings comparisons for the Tesseract queue and PyMatching correlated matching.
