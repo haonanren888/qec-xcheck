@@ -463,3 +463,24 @@ Legacy archives without statuses use prediction-only replay.
 The command exits 0 on success, 1 when a compared prediction or status differs,
 2 on invalid input or missing custom authorization, 3 on an incomplete fault
 search, and 4 when the saved custom source fingerprint differs.
+
+### CSS upper-bound witness audit
+
+```sh
+python -m xcheck audit-cert examples/audit_cert_tiny.json
+```
+
+This is an algebraic CSS check, separate from the `distance` circuit/DEM
+check. Input is ASCII JSON: `n` is the number of physical coordinates;
+`hx` and `hz` contain binary row strings of length `n` (leftmost bit is
+coordinate 0); `side` is `X` or `Z`; `support` is a list of distinct
+zero-based indices; `weight` is the claimed physical Hamming weight.
+
+The command checks CSS commutation, actual physical weight, zero
+opposite-check syndrome, and nonmembership in the same-side stabilizer
+row span. Exit 0 means it verified a side-specific **upper bound**, not
+exact distance. Optional `reported_exact` (boolean) and `receipt_sha256`
+(lowercase hexadecimal) are unverified metadata and cannot change that
+result. No lower-bound proof, stripe transition, or search receipt is
+checked. Exit 2 reports invalid input/witness without emitting a bound.
+The candidate limits inputs to 1,000,000 bytes and `n` to 4096.
