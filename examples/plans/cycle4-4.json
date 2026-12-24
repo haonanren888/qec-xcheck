@@ -1,0 +1,16 @@
+{
+  "schema": "xcheck.plan/1",
+  "model": "single-pre-x-or-readout/1",
+  "checks": [
+    "0110",
+    "0011",
+    "1001"
+  ],
+  "schedule": [
+    0,
+    1,
+    2,
+    0
+  ],
+  "x_generators": []
+}

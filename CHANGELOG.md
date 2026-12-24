@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- Add `audit-plan` for a finite single-fault schedule and recovery table, with JSON replay and an offline report.
+- Add `audit-schedule` for one side of a CSS code. A failing report gives a replayable conflict and recoveries for the remaining histories when each witness is removed.
+- Keep the full-table verdict separate from a single-report result. Resource limits return an unknown verdict.
+- Allow keyboard scrolling in wide conflict tables. Suppress worker tracebacks in known-case error rows while preserving error status.
+
+The new schedule commands, examples, reports and tests were developed with substantial AI assistance, including implementation, documentation and local checks. See NOTICE for attribution.
+
 ## 0.7.0
 
 - Add `audit-cert` to verify side-specific upper bounds from algebraic CSS logical witnesses. This does not verify lower bounds or exact distances.

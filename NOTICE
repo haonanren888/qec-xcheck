@@ -12,3 +12,9 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+Changes in 0.8.0
+The schedule audits, offline reports, examples, tests and documentation
+were developed using AI-assisted implementation and review with OpenAI
+Codex and Google Antigravity. The command dispatcher, version information
+and known-case error reporting have also been updated.

@@ -2,6 +2,10 @@
 
 Audit decoder and setting changes on the same detector shots. See which predictions improve, which get worse, and replay an individual disagreement. You can also check circuit conversions between Stim, Cirq and OpenQASM.
 
+## Audit a measurement schedule
+
+Use [audit-plan](docs/audit-plan.md) to replay a finite table with a single input or readout fault. For data faults between batches, use [audit-schedule](#multi-fault-helly-schedule-audit). Both commands work offline with the Python standard library.
+
 ## Same error count, different shots
 
 On 32,768 retained rotated-memory d5 X shots, raising Tesseract's queue limit from 4,096 to 200,000 with `det_beam=5` gives **329 prediction errors on each side**, while **rescuing 3 shots and harming 3 others**. Counting either a wrong prediction or a low-confidence result as a failure gives 338 → 329.
@@ -484,3 +488,34 @@ exact distance. Optional `reported_exact` (boolean) and `receipt_sha256`
 result. No lower-bound proof, stripe transition, or search receipt is
 checked. Exit 2 reports invalid input/witness without emitting a bound.
 The candidate limits inputs to 1,000,000 bytes and `n` to 4096.
+
+### Multi-fault Helly schedule audit
+
+```sh
+python -m xcheck audit-schedule --list-builtins
+python -m xcheck audit-schedule builtin:steane7-4batch-fail --html conflict.html
+python -m xcheck audit-schedule builtin:steane7-5batch-pass
+python -m xcheck audit-schedule examples/audit_schedule_steane7_fail.json
+```
+
+`audit-schedule` audits a batched CSS stabilizer measurement schedule on error
+side `X` or `Z` under phenomenological fault budget `I + D + E <= budget`
+(incoming input flips `I`, inter-batch data flips `D`, and measurement readout
+flips `E`). Every scheduled check must be nonzero and lie in the opposite-side
+stabilizer row span.
+
+- Without `target_report`, it traverses all reachable syndrome reports across
+  batches and exits `0` (`EXACT_FT_PASS`) only when every reachable report
+  admits at least one joint recovery leaving stabilizer-reduced residual weight
+  at most `D + E` for every compatible fault history.
+- When a report has empty joint recovery intersection, it exits `1`
+  (`HELLY_CONFLICT`), extracts an inclusion-minimal conflict core of fault
+  histories, checks all pairwise intersections (`pairwise_blind_spot` is `true`
+  when `100%` of pairs pass yet the full core has empty intersection), verifies
+  leave-one-out physical recoveries for every `(k-1)`-subset, and exhaustively
+  verifies rejection across an anchor quotient ball.
+- With `target_report`, only that syndrome report is audited. A recoverable
+  single report exits `3` (`TARGET_REPORT_RECOVERABLE`, `full_schedule_checked:
+  false`). Invalid inputs and existing HTML targets exit `2` with `INVALID`.
+- Reaching the state or class limit exits `2` with `UNKNOWN`. Neither status certifies the schedule.
+  The `--max-states` flag limits the full schedule search. It is not a global memory or time bound.

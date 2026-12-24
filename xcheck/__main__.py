@@ -5,7 +5,9 @@ Checks:
   stim-cirq-roundtrip           a Stim circuit file
   cirq-classical-control        a Cirq JSON file, or builtin:8525
   qasm3-roundtrip               an OpenQASM 3 file
+  audit-plan                    replay a finite measurement / recovery audit
   audit-cert                    physical CSS upper-bound witness check
+  audit-schedule                multi-fault Helly schedule joint-recovery check
   distance                      DEM-fault counterexample check (own exit codes)
   paired-shots                  paired decoder comparison
   explain-shot                  inspect and replay one retained shot
@@ -44,7 +46,9 @@ _USAGE = (
     "       python -m xcheck regression --help\n"
     "       python -m xcheck paired-shots --help\n"
     "       python -m xcheck explain-shot --help\n"
+    "       python -m xcheck audit-plan --help\n"
     "       python -m xcheck audit-cert <ascii-json>\n"
+    "       python -m xcheck audit-schedule [--html <report.html>] <ascii-json-or-builtin>\n"
     "       python -m xcheck cirq-classical-control [--oracle] <json-or-builtin:8525>\n"
     "       python -m xcheck <stim-cirq-roundtrip|qasm3-roundtrip> <input>\n"
     "       python -m xcheck distance --circuit <stim file> "
@@ -78,10 +82,18 @@ def main(argv: list[str] | None = None) -> int:
     if args and args[0] == "explain-shot":
         from xcheck.explain_shot import main as explain_main
         return explain_main(args[1:])
+    if args and args[0] == "audit-plan":
+        from xcheck.audit_plan import main as plan_main
+
+        return plan_main(args[1:])
     if args and args[0] == "audit-cert":
         from xcheck.audit_cert import main as audit_main
 
         return audit_main(args[1:])
+    if args and args[0] == "audit-schedule":
+        from xcheck.audit_schedule import main as schedule_main
+
+        return schedule_main(args[1:])
     if args and args[0] == "distance":
         from xcheck.distance import main as distance_main
 

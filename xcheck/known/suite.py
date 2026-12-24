@@ -79,6 +79,9 @@ def _call(fn) -> dict:
     try:
         row = fn()
     except Exception as exc:
+        detail = str(exc)
+        if "Traceback (most recent call last)" in detail or 'File "' in detail:
+            detail = "worker traceback omitted"
         return _row(
             getattr(fn, "__name__", "check"),
             "",
@@ -86,7 +89,7 @@ def _call(fn) -> dict:
             "",
             "",
             "ERROR",
-            f"{type(exc).__name__}: {exc}",
+            f"{type(exc).__name__}: {detail}",
             time.perf_counter() - started,
         )
     row["seconds"] = round(time.perf_counter() - started, 6)
