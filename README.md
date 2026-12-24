@@ -102,7 +102,9 @@ python -m xcheck distance --circuit examples/rotated_memory_z_d3_r3.stim --decod
 python -m xcheck distance --circuit examples/rotated_memory_z_d3_r3.stim --decoder pymatching-correlated
 ```
 
-`known`, `stim-cirq-roundtrip`, `qasm3-roundtrip`, and `cirq-classical-control` exit `0` when the check matches, `1` when it does not, and `2` on a usage or runtime error. `known` prints a table and then one JSON object. It exits `1` when any executed row is `FAIL`.
+`known`, `stim-cirq-roundtrip`, `qasm3-roundtrip`, and `cirq-classical-control` exit `0` when the check matches, `1` when it does not, and `2` on a usage or runtime error. A completed `known` run prints a table and then one JSON object. An `ERROR` row takes precedence and returns `2`. Otherwise any `FAIL` row returns `1`.
+
+If `known` cannot load or run the suite, both CLI entry points return `2` with empty stdout. A single JSON object on stderr reports `check`, `status` (`ERROR`), `exit_code`, `error_type` and `reason`. For a missing module, `module` names it (for example, `cirq` on a base install). Install the extras listed above before retrying.
 
 `distance` does not use that scale. It exits `0` for `EXHAUSTIVE_NONE`, `1` for `COUNTEREXAMPLE`, `2` on a usage error, `3` for `SAMPLED_NONE`, and `4` for `UNAVAILABLE`. The next section defines those words.
 

@@ -4,6 +4,7 @@
 
 - Add `audit-plan` for a finite single-fault schedule and recovery table, with JSON replay and an offline report.
 - Add `audit-schedule` for one side of a CSS code. A failing report gives a replayable conflict and recoveries for the remaining histories when each witness is removed.
+- Return exit 2 and a JSON error on stderr when `known` cannot load or run its checks, including when Cirq is missing.
 - Keep the full-table verdict separate from a single-report result. Resource limits return an unknown verdict.
 - Allow keyboard scrolling in wide conflict tables. Suppress worker tracebacks in known-case error rows while preserving error status.
 

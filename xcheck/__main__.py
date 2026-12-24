@@ -18,7 +18,7 @@ not only with the other paths.
 
 Exit status for known, stim-cirq-roundtrip, cirq-classical-control, and
 qasm3-roundtrip is 0 when the invariants hold, 1 when they do not, and 2
-on a usage or runtime error. `known` exits 1 when any executed check is FAIL.
+on a usage or runtime error. For `known`, ERROR takes precedence over FAIL.
 
 `distance` exits 0 for EXHAUSTIVE_NONE, 1 for COUNTEREXAMPLE, 2 on a
 usage error or DECODER_OUTPUT_INVALID, 3 for SAMPLED_NONE, and 4 for
@@ -99,9 +99,23 @@ def main(argv: list[str] | None = None) -> int:
 
         return distance_main(args[1:])
     if args == ["known"]:
-        from xcheck.known.suite import run_known
+        try:
+            from xcheck.known.suite import run_known
 
-        payload = run_known()
+            payload = run_known()
+        except Exception as exc:
+            diagnostic = {
+                "check": "known",
+                "status": "ERROR",
+                "exit_code": 2,
+                "error_type": type(exc).__name__,
+                "reason": "Could not load or run the known suite.",
+            }
+            if isinstance(exc, ModuleNotFoundError):
+                diagnostic["module"] = exc.name
+                diagnostic["reason"] = "Missing module. Check the installed extras."
+            print(json.dumps(diagnostic), file=sys.stderr)
+            return 2
         print(payload["table"])
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return int(payload["exit_code"])
