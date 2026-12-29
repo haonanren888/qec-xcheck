@@ -1,3 +1,4 @@
+# We modified this file for qec-xcheck 0.9.0rc1.
 """Independent enumeration and subprocess checks for minimum-set ambiguity."""
 import itertools
 import json
@@ -21,6 +22,17 @@ CIRCUIT = REPO / 'examples/paired_193/circuit.stim'
 
 def replay(shot):
     with tempfile.TemporaryDirectory() as temp:
+        pythonpath = os.pathsep.join(filter(None, (str(REPO), os.environ.get('PYTHONPATH'))))
+        env = dict(os.environ, PYTHONPATH=pythonpath, PYTHONDONTWRITEBYTECODE='1',
+                   MPLCONFIGDIR=temp, XDG_CACHE_HOME=temp)
+        return subprocess.run([sys.executable, '-m', 'xcheck', 'explain-shot',
+                               str(ARCHIVE), str(shot), '--manifest', str(MANIFEST),
+                               '--circuit', str(CIRCUIT), '--replay'], cwd=temp, env=env,
+                              capture_output=True, text=True, timeout=30)
+
+
+class MinimumSetTests(unittest.TestCase):
+    def test_multiple_minimum_pairs(self):
         process = replay(116233)
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
         result = json.loads(process.stdout)

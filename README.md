@@ -2,6 +2,21 @@
 
 Audit decoder and setting changes on the same detector shots. See which predictions improve, which get worse, and replay an individual disagreement. You can also check circuit conversions between Stim, Cirq and OpenQASM.
 
+## Offline review of 0.9.0rc1 (release candidate)
+
+This revision adds a recorded-batch check for acceptance rules. For wheel approval status, consult the final review record for this pre-release. Only proceed after independent review of the exact wheel and its SHA-256. Stop if either is missing.
+
+Use an empty working directory outside any checkout. `ENV_ROOT` must point to a fresh isolated environment with that wheel installed offline. `CHANGE_DATA` must point to the independently checked `examples/change` directory of the matching source distribution. The wheel does not include these CSV files.
+
+```sh
+"${ENV_ROOT:?}/bin/python" -IB -m xcheck audit-change \
+  "${CHANGE_DATA:?}/reference.csv" "${CHANGE_DATA:?}/improved.csv" --json
+```
+
+This example compares four columns. A comparison PASS can miss exchanged decisions. It gives no approval. See [strict recorded-batch checks](docs/audit-change.md#strict-check-of-a-recorded-batch) for the separate rule and execution records. Stop on UNKNOWN, missing evidence or an unverified code origin.
+
+The rest of this document describes existing commands and historical results. Optional integrations can require extra packages. Keep them outside this offline review.
+
 ## Audit a measurement schedule
 
 Use [audit-plan](docs/audit-plan.md) to replay a finite table with a single input or readout fault. For data faults between batches, use [audit-schedule](#multi-fault-helly-schedule-audit). Both commands work offline with the Python standard library.
@@ -10,7 +25,7 @@ Use [audit-plan](docs/audit-plan.md) to replay a finite table with a single inpu
 
 On 32,768 retained rotated-memory d5 X shots, raising Tesseract's queue limit from 4,096 to 200,000 with `det_beam=5` gives **329 prediction errors on each side**, while **rescuing 3 shots and harming 3 others**. Counting either a wrong prediction or a low-confidence result as a failure gives 338 → 329.
 
-Install the checkout with `python -m pip install ".[distance]"`. The [archived predictions and flags](examples/paired_settings_d5/) reproduce these counts.
+This historical example assumes the `distance` extras are already available. The [archived predictions and flags](examples/paired_settings_d5/) reproduce these counts.
 
 ```bash
 python examples/paired_settings_d5/recount_queue.py
@@ -39,33 +54,13 @@ python -m xcheck explain-shot "$replay_dir/paired.npz" 6496 --replay
 
 The report shows the triggered detectors, both archived predictions and fresh decoder paths. For this shot the default fault search completes through weight two without finding a matching set.
 
-## Reproduce a decoder regression in one command
+## Historical online examples
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run this from any writable directory. uv sets up Python 3.12 and the pinned release in an isolated environment.
+The [archived online walkthrough](https://github.com/haonanren888/qec-xcheck/blob/3add5002309cfca5b8cfeb64f68f5aabc7357ee3/README.md#reproduce-a-decoder-regression-in-one-command) belongs to an earlier release. Its `first_report.py` uses a 0.5.0 wheel and normally downloads example files. Historical CI recipes target 0.5.0 or 0.6.0. These materials are excluded from this candidate. Never use those downloads or a moving branch to identify an installation.
 
-```bash
-uv run --script https://raw.githubusercontent.com/haonanren888/qec-xcheck/main/examples/first_report.py
-```
+## Compare existing decoder environments
 
-On this five-data-qubit repetition circuit, switching from equal weights to calibrated matching newly misses **one single fault** (DEM instruction 4, `D3 L0`), even as the **model-weighted logical error rate falls from 5.18359375% to 0.5%**. The report covers all five single errors and all 32 combinations under the example's noise model. [Explore the result in your browser](https://huggingface.co/spaces/asf88/qec-xcheck) or [inspect the circuit](docs/low-weight-vs-ler.md#exact-rate-on-a-five-bit-repetition-memory).
-
-## Get a report on your own circuit
-
-Append the path to your local, noisy Stim circuit. It must produce a decomposable detector error model (DEM) with at least one error and one logical observable.
-
-```bash
-uv run --script https://raw.githubusercontent.com/haonanren888/qec-xcheck/main/examples/first_report.py "./my circuit.stim"
-```
-
-This compares ordinary and correlated PyMatching on every single DEM fault in your file. Your circuit stays on your machine. Both commands print the path to a new `qec-report-*.json` in the working directory. Read `newly_missed` and `recovered` for the changed fault indices and instructions. The snapshots include the decoder versions, circuit and DEM hashes. The five-bit demo also includes exact logical error probabilities. The report command exits successfully when it writes the report, including when it finds a regression.
-
-## Check an upgrade in CI
-
-For a failing CI gate on new misses, install the same qec-xcheck release into your old and new decoder environments:
-
-```bash
-python -m pip install "qec-xcheck[distance] @ https://github.com/haonanren888/qec-xcheck/releases/download/v0.5.0/qec_xcheck-0.5.0-py3-none-any.whl"
-```
+The following historical example assumes both decoder environments already have the same reviewed qec-xcheck release and compatible optional dependencies.
 
 ```bash
 old-env/bin/python -m xcheck regression --circuit memory.stim --decoder pymatching --save-baseline baseline.json
@@ -76,19 +71,11 @@ The baseline records **every** missed single DEM instruction. The comparison lis
 
 **Compare overall logical error on a small model.** Add `--exact-dem-rate` when saving the baseline and when comparing it. The report lists each newly missed and recovered single fault, then shows both model-weighted logical error rates and their difference in percentage points. The CI exit criteria above still apply. For an existing baseline without a rate, run the baseline decoder again with the option. [Reproduce the five-bit example](docs/low-weight-vs-ler.md#exact-rate-on-a-five-bit-repetition-memory).
 
-**Use in a pull request.** Copy [decoder-upgrade.yml](examples/decoder-upgrade.yml) into your repository at `.github/workflows/decoder-upgrade.yml`. Set `CIRCUIT` to your tracked Stim file under `candidate/`. Commit a `requirements-decoder.txt` in your base branch with your working decoder and Stim versions pinned. In a PR change the decoder pin, keeping Stim fixed for a comparable DEM. The workflow runs the same candidate circuit in two separate environments. For your own decoder, install your package from `base/` and `candidate/` in the respective environments and set `DECODER` to `custom:module:factory`.
-
-**Trying it on your own circuit?** [Share a first run, repeat run or CI result](https://github.com/haonanren888/qec-xcheck/issues/new?template=decoder-trial.md). A short output excerpt and the library versions are enough. Your circuit can stay private.
-
 The installed wheel also includes a rotated-memory single-fault example. Run `python -m xcheck demo` to print its first counterexample. Exit 1 means a counterexample was found.
 
 ## More checks
 
-From a checkout, install the extra libraries for conversion checks:
-
-```bash
-python -m pip install -e ".[stim,cirq,qiskit,distance]"
-```
+Conversion checks require the corresponding optional libraries in a separate environment.
 
 The [technical note](docs/TECHNICAL_NOTE.md) describes the eighteen public cases and their scope.
 
@@ -340,11 +327,11 @@ The first run creates `mplconfig/` and `xdg_cache/` in the working directory unl
 
 ## AI statement
 
-This project was developed with AI coding assistants under the direction of the repository owner; all checks were reviewed against the cited documentation and issues.
+Earlier releases used AI coding assistants under the direction of the repository owner. This AI-assisted revision was awaiting independent review when the original 0.9.0rc1 documentation was frozen.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+The upstream project uses Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). At the original 0.9.0rc1 documentation freeze, distribution of the candidate changes was subject to contributor review.
 
 ## Paired audit of a decoder change
 

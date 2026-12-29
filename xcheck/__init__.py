@@ -3,4 +3,5 @@
 Public command: python -m xcheck <check> [options] [input]
 """
 
-__version__ = "0.8.0"
+# Candidate version updated for offline review.
+__version__ = "0.9.0rc1"

@@ -1,3 +1,4 @@
+# We modified this file for qec-xcheck 0.9.0rc1 to dispatch audit-change.
 """python -m xcheck <check> [options] [input]
 
 Checks:
@@ -5,6 +6,7 @@ Checks:
   stim-cirq-roundtrip           a Stim circuit file
   cirq-classical-control        a Cirq JSON file, or builtin:8525
   qasm3-roundtrip               an OpenQASM 3 file
+  audit-change                  compare paired acceptance decisions and detect conflicts
   audit-plan                    replay a finite measurement / recovery audit
   audit-cert                    physical CSS upper-bound witness check
   audit-schedule                multi-fault Helly schedule joint-recovery check
@@ -46,6 +48,7 @@ _USAGE = (
     "       python -m xcheck regression --help\n"
     "       python -m xcheck paired-shots --help\n"
     "       python -m xcheck explain-shot --help\n"
+    "       python -m xcheck audit-change reference.csv candidate.csv [--help]\n"
     "       python -m xcheck audit-plan --help\n"
     "       python -m xcheck audit-cert <ascii-json>\n"
     "       python -m xcheck audit-schedule [--html <report.html>] <ascii-json-or-builtin>\n"
@@ -62,8 +65,12 @@ def _usage(file=None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ensure_cache_env()
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "audit-change":
+        from xcheck.audit_change import main as change_main
+
+        return change_main(args[1:])
+    ensure_cache_env()
     if args[:1] in (["--help"], ["-h"]):
         _usage(sys.stdout)
         return 0

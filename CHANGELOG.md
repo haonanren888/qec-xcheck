@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0rc1 (unreleased)
+
+- Add `audit-change` for comparing accept/reject decisions on fixed records. Strict checking requires independently registered evidence for that batch.
+- Separate the local wheel instructions from older online demos and CI recipes. Keep historical report versions intact. Replay compares the engine field too.
+- Update the package version and its matching assertion. This candidate has no installation or independent acceptance result.
+
 ## 0.8.0
 
 - Add `audit-plan` for a finite single-fault schedule and recovery table, with JSON replay and an offline report.

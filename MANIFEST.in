@@ -1,3 +1,10 @@
 include CHANGELOG.md
 recursive-include docs *.md
-recursive-include examples *
+# Candidate examples exclude legacy download scripts, CI templates and web assets.
+include examples/*.stim examples/*.qasm examples/*.json
+include examples/equal_weight.py examples/ler_compare.py examples/paired_193.sh
+include examples/validity_decoder.py examples/validity_missing_decoder.py
+include examples/change/*.csv examples/plans/*.json
+include examples/paired_193/*.stim examples/paired_193/*.json examples/paired_193/*.npz
+include examples/paired_settings_d5/*.md examples/paired_settings_d5/*.stim
+include examples/paired_settings_d5/*.py examples/paired_settings_d5/*.npz

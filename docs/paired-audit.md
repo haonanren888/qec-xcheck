@@ -75,7 +75,7 @@ those two inputs is not isolated.
 
 ## CI on a dependency upgrade
 
-See [paired-upgrade.yml](../examples/paired-upgrade.yml). Supply and verify your
+This revision excludes the historical 0.6.0 online CI template. Supply and verify your
 own same-process baseline and candidate adapters before enabling the check.
 `--ci` returns 1 if the selected 95% interval's lower bound is positive;
 `--max-upper X` additionally fails if the upper bound exceeds X (rate units),
